@@ -1,0 +1,28 @@
+# Development reverse proxy.
+# The frontends run as Vite dev servers on 5173-5175; Caddy fronts only the API
+# so `/health` and `/api/*` are reachable from one origin during smoke tests.
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode gzip
+
+	log {
+		output stdout
+		format console
+	}
+
+	handle_path /api/* {
+		reverse_proxy app:3000
+	}
+
+	handle /health {
+		reverse_proxy app:3000
+	}
+
+	handle {
+		respond "Turnera API. Consola: http://localhost:5173 · Paciente: http://localhost:5174 · Pantalla: http://localhost:5175" 200
+	}
+}

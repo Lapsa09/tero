@@ -1,0 +1,41 @@
+{
+  "name": "turnera",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.16.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:shared": "pnpm --filter @turnera/shared build",
+    "build": "pnpm run build:shared && pnpm -r --filter=!@turnera/shared build",
+    "dev": "pnpm run build:shared && pnpm -r --parallel --filter=!@turnera/shared dev",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm run build:shared && pnpm -r --filter=!@turnera/shared typecheck",
+    "test": "pnpm run build:shared && vitest run",
+    "test:watch": "pnpm run build:shared && vitest",
+    "db:generate": "pnpm --filter @turnera/api db:generate",
+    "db:migrate": "pnpm --filter @turnera/api db:migrate",
+    "db:rollback": "pnpm --filter @turnera/api db:rollback",
+    "db:seed": "pnpm --filter @turnera/api db:seed"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.1",
+    "eslint": "^9.39.1",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "globals": "^16.5.0",
+    "prettier": "^3.7.4",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.2",
+    "vitest": "^3.2.4"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

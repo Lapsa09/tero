@@ -1,0 +1,85 @@
+name: turnera-dev
+
+# Development stack: Postgres, the whole pnpm workspace (API, console, patient
+# PWA, screen, HSI connector) and Caddy in front of the API.
+#
+#   docker compose -f docker-compose.dev.yml up
+#   curl http://localhost:8080/health        -> 200
+#   http://localhost:5173  consola
+#   http://localhost:5174  paciente
+#   http://localhost:5175  pantalla de sala
+#
+# The workspace is bind-mounted; node_modules lives in a named volume so the
+# Linux install never clobbers the host's modules.
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: turnera
+      POSTGRES_PASSWORD: turnera
+      POSTGRES_DB: turnera
+    ports:
+      - '5433:5432'
+    volumes:
+      - turnera-dev-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U turnera -d turnera']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    image: node:22-alpine
+    working_dir: /workspace
+    command: >
+      sh -c "corepack enable &&
+             pnpm install &&
+             pnpm build:shared &&
+             pnpm db:migrate &&
+             pnpm dev"
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://turnera:turnera@db:5432/turnera
+      AUTH_SECRET: dev-only-secret-change-me-0123456789abcdef
+      PUBLIC_BASE_URL: http://localhost:5174
+      CORS_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:8080
+      NOTIFICATIONS_MODE: simulated
+      WHATSAPP_ENABLED: 'false'
+      SMS_PROVIDER: log
+      # Shared secret for the connector's /internal calls.
+      INTERNAL_TOKEN: dev-only-secret-change-me-0123456789abcdef
+      API_BASE_URL: http://localhost:3000
+      CONFIG_REFRESH_SECONDS: '15'
+      LOG_LEVEL: info
+    volumes:
+      - .:/workspace
+      - turnera-dev-modules:/workspace/node_modules
+    ports:
+      - '3000:3000'
+      - '5173:5173'
+      - '5174:5174'
+      - '5175:5175'
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3000/health || exit 1']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 90s
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - '8080:80'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  turnera-dev-db:
+  turnera-dev-modules:

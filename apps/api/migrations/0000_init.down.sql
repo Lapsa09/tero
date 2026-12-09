@@ -1,0 +1,16 @@
+DROP TABLE IF EXISTS staff_users;
+DROP TABLE IF EXISTS retention_runs;
+DROP TABLE IF EXISTS metric_snapshots;
+DROP TABLE IF EXISTS connector_configs;
+DROP TABLE IF EXISTS notifications;
+DROP TABLE IF EXISTS queue_events;
+DROP TABLE IF EXISTS tickets;
+DROP TABLE IF EXISTS resources;
+DROP TABLE IF EXISTS services;
+DROP TABLE IF EXISTS efectores;
+DROP TABLE IF EXISTS tenants;
+DROP TYPE IF EXISTS notification_status;
+DROP TYPE IF EXISTS notification_channel;
+DROP TYPE IF EXISTS staff_role;
+DROP TYPE IF EXISTS ticket_status;
+DROP TYPE IF EXISTS queue_mode;
