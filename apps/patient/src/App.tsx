@@ -126,7 +126,7 @@ export function App() {
     return (
       <main className="shell">
         <section className="card">
-          <h1>Turnera</h1>
+          <h1>Tero</h1>
           <p>
             Para ver tu turno, abrí el enlace o el código QR que te entregaron en el centro de
             salud.

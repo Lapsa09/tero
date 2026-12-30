@@ -36,7 +36,7 @@ export function Login({
             T
           </span>
           <div>
-            <h1>Turnera</h1>
+            <h1>Tero</h1>
             <p>Consola de recepción</p>
           </div>
         </div>

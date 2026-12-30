@@ -23,6 +23,6 @@
 	}
 
 	handle {
-		respond "Turnera API. Consola: http://localhost:5173 · Paciente: http://localhost:5174 · Pantalla: http://localhost:5175" 200
+		respond "Tero API. Consola: http://localhost:5173 · Paciente: http://localhost:5174 · Pantalla: http://localhost:5175" 200
 	}
 }

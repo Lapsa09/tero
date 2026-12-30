@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'Turnera · Mi turno',
-        short_name: 'Turnera',
+        name: 'Tero · Mi turno',
+        short_name: 'Tero',
         description: 'Seguí tu turno y sabé cuándo te toca, sin hacer fila.',
         lang: 'es-AR',
         start_url: '/',
