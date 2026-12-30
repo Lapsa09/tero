@@ -86,7 +86,7 @@ export function App() {
             T
           </span>
           <div>
-            <h1>{screen ? 'Sala de espera' : 'Turnera'}</h1>
+            <h1>{screen ? 'Sala de espera' : 'Tero'}</h1>
             <p className="muted">
               {screen
                 ? `${screen.waitingCount} ${screen.waitingCount === 1 ? 'persona esperando' : 'personas esperando'}`
@@ -159,7 +159,7 @@ export function App() {
           Esta pantalla muestra solo código y consultorio. Por privacidad no publicamos nombres
           completos ni motivos de consulta.
         </span>
-        <span>Turnera</span>
+        <span>Tero</span>
       </footer>
     </main>
   );
