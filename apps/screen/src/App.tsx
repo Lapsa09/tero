@@ -51,7 +51,8 @@ export function App() {
       speechSynthesis.speak(utterance);
     };
     for (const called of screen.called) {
-      const key = `${called.code}:${called.destination ?? ''}`;
+      // callCount makes a repeated call a new announcement.
+      const key = `${called.code}:${called.destination ?? ''}:${called.callCount}`;
       if (announced.current.has(key)) continue;
       announced.current.add(key);
       const destination = called.destination ? `, ${called.destination}` : '';
@@ -118,7 +119,7 @@ export function App() {
         <section
           className="current"
           aria-live="assertive"
-          key={`${current.code}-${current.destination}`}
+          key={`${current.code}-${current.destination}-${current.callCount}`}
         >
           <p className="eyebrow">Ahora llamando</p>
           <p className="code">{current.code}</p>

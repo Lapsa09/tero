@@ -21,6 +21,12 @@ describe('environment configuration', () => {
     expect(() => loadConfig({ ...base, PORT: '70000' })).toThrow(ConfigError);
   });
 
+  it('requires WhatsApp credentials only when messages really go out', () => {
+    const enabled = { ...base, WHATSAPP_ENABLED: 'true' };
+    expect(() => loadConfig(enabled)).not.toThrow();
+    expect(() => loadConfig({ ...enabled, NOTIFICATIONS_MODE: 'live' })).toThrow(ConfigError);
+  });
+
   it('refuses the checked-in development secret in production', () => {
     expect(() =>
       loadConfig({

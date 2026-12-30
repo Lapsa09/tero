@@ -142,7 +142,12 @@ export default function App() {
     if (!efectorId || !serviceId) return;
     void refreshQueue();
     const unsubscribe = client.subscribeQueue(efectorId, serviceId, {
-      onEvent: () => {
+      onEvent: (event, data) => {
+        // Escalations reach the whole efector, whatever service is on screen.
+        if (event === 'ticket.escalated') {
+          const { code, serviceName } = data as { code: string; serviceName: string };
+          notify('error', `${code} no responde al llamado en ${serviceName}. Buscá al paciente.`);
+        }
         void refreshQueue();
       },
     });
@@ -153,7 +158,7 @@ export default function App() {
       unsubscribe();
       clearInterval(poll);
     };
-  }, [efectorId, serviceId, refreshQueue]);
+  }, [efectorId, serviceId, notify, refreshQueue]);
 
   // ---- connectivity -----------------------------------------------------
   useEffect(() => {
@@ -253,7 +258,10 @@ export default function App() {
     actionName: 'call' | 'start' | 'attend' | 'mark_absent' | 'reschedule',
   ) => {
     if (!efectorId) return;
-    const input = { efectorId, action: actionName } as const;
+    // Calling again keeps the room the patient was already sent to.
+    const sendsRoom =
+      actionName === 'call' && resourceId && !(ticket.status === 'called' && ticket.resourceId);
+    const input = { efectorId, action: actionName, ...(sendsRoom ? { resourceId } : {}) };
     const action: PendingAction = {
       id: newKey(),
       kind: 'act',

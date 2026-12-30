@@ -70,9 +70,14 @@ Copy `.env.example` to `.env`. API essentials:
 - `DATABASE_URL` — e.g. `postgres://turnera:turnera@localhost:5433/turnera`
 - `AUTH_SECRET` — at least 32 chars; production refuses the checked-in dev secret.
 - `NOTIFICATIONS_MODE=simulated` (default) records messages instead of sending.
-- `WHATSAPP_ENABLED=false` until a Business API template is approved.
+- `WHATSAPP_ENABLED=false` until the templates in `docs/whatsapp-plantillas.md` are approved.
+  With `NOTIFICATIONS_MODE=live` it also needs `WHATSAPP_PHONE_NUMBER_ID` and
+  `WHATSAPP_ACCESS_TOKEN`; `WHATSAPP_TIMEOUT_MS=5000` caps each send. There is no SMS channel.
 - `INTERNAL_TOKEN` — shared secret for the connector's `/internal/*` calls; must equal
   the API's `AUTH_SECRET`.
+- `GUARDIA_REPEAT_SECONDS=90`, `GUARDIA_MAX_REPEATS=2` — unanswered guardia calls repeat
+  at that interval and escalate to staff one interval after the last repeat. They need
+  `JOBS_ENABLED=true`.
 - `DATA_RETENTION_DAYS=180`, `PATIENT_LINK_TTL_SECONDS=86400`.
 
 Connector essentials: `API_BASE_URL`, `INTERNAL_TOKEN`, `CONFIG_REFRESH_SECONDS`, and
@@ -107,8 +112,9 @@ the per-efector config (`tier`, `baseUrl`, `username`, `secret`, `pollIntervalSe
 
 ## Current state (Dec 2026)
 
-MVP implemented through phase 3 (guardia basics). 39/49 tasks in
-`openspec/changes/add-turnera-mvp/tasks.md` are checked; the open ones are external:
+MVP implemented through phase 3 (guardia basics).
+39/49 tasks in `openspec/changes/add-turnera-mvp/tasks.md` are checked. Guardia repeat timings
+await the clinical sign-off (8.4). The open tasks are external:
 HSI spike 5.1 (no HSI instance/repo access), security/data approvals 6.1/6.3/6.4,
 production deploy/pilot 7.1–7.5, and clinical safety sign-off 8.4. Documents for those
 exist as drafts in `docs/` (`hsi-spike.md`, `threat-model.md`, `access-review.md`,

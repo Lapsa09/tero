@@ -15,13 +15,17 @@ import type { Database } from '../db/client.js';
 import type { AppConfig } from '../config.js';
 import type { RealtimeHub } from '../realtime/hub.js';
 import { AppError, conflict, notFound } from '../errors.js';
-import { callOrder, nextCallable } from '../core/ordering.js';
+import { logger } from '../logger.js';
+import { nextCallStep, type CallPolicy } from '../core/guardia-calls.js';
+import { callOrder, nearFront, nextCallable } from '../core/ordering.js';
 import { absencePolicy, transition } from '../core/ticket-machine.js';
 import { durationStats, estimateQueue } from '../core/eta.js';
 import { attendedDurationsSeconds, computeMetrics } from '../core/metrics.js';
 import { reconcileTicket } from '../core/reconcile.js';
 import { efectores, resources, services, tickets, type TicketRow } from '../db/schema.js';
 import {
+  claimCallStep,
+  claimGetReady,
   getEfector,
   getService,
   getTicketByCode,
@@ -33,6 +37,7 @@ import {
   listAllTickets,
   listResources,
   listServices,
+  listUnansweredGuardiaCalls,
   recentAttendedForService,
   searchTickets,
   ticketsInRange,
@@ -59,7 +64,46 @@ export function randomCode(mode: QueueMode): string {
   return `${prefix}-${suffix}`;
 }
 
+/** Forgets the current call, so its repeats and escalation never fire later. */
+const CLEARED_CALL = {
+  callCycleAt: null,
+  lastCallAt: null,
+  repeatCount: 0,
+  escalatedAt: null,
+  callDestination: null,
+} satisfies Partial<TicketRow>;
+
+/**
+ * Starts a call cycle. Calling again an already called patient restarts the
+ * repeats but keeps `calledAt`, which wait metrics and the ETA are based on.
+ */
+function callPatch(
+  row: TicketRowWithNames,
+  now: Date,
+  graceSeconds: number,
+  resourceId: string | null,
+  destinationLabel: string | undefined,
+): Partial<TicketRow> {
+  const recall = row.status === 'called';
+  const grace = new Date(now.getTime() + graceSeconds * 1000);
+  return {
+    status: 'called',
+    calledAt: recall && row.calledAt ? row.calledAt : now,
+    attentionStartedAt: null,
+    closedAt: null,
+    callCount: row.callCount + 1,
+    resourceId: resourceId ?? row.resourceId,
+    graceUntil: recall && row.graceUntil && row.graceUntil > grace ? row.graceUntil : grace,
+    ...CLEARED_CALL,
+    callCycleAt: now,
+    lastCallAt: now,
+    callDestination: destinationLabel ?? (recall && !resourceId ? row.callDestination : null),
+  };
+}
+
 export class QueueService {
+  private readonly pending = new Set<Promise<void>>();
+
   constructor(
     private readonly db: Database,
     private readonly hub: RealtimeHub,
@@ -95,6 +139,127 @@ export class QueueService {
       ticketId: ticket.id,
       status: ticket.status,
     });
+  }
+
+  /**
+   * Warns opted-in patients who are now near the front. Runs after the response:
+   * staff must not wait on messages meant for other patients.
+   */
+  private queueGetReady(tenantId: string, efectorId: string, serviceId: string): void {
+    const task = this.notifyNearFront(tenantId, efectorId, serviceId)
+      .catch((error: unknown) => {
+        logger.error('get_ready_failed', {
+          efectorId,
+          serviceId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      })
+      .finally(() => this.pending.delete(task));
+    this.pending.add(task);
+  }
+
+  private async notifyNearFront(
+    tenantId: string,
+    efectorId: string,
+    serviceId: string,
+  ): Promise<void> {
+    const scope = this.scope(tenantId, efectorId);
+    const rows = await listActiveTickets(this.db, { ...scope, serviceId });
+    // Scheduled only: guardia patients are already told to stay nearby.
+    const near = nearFront(
+      'scheduled',
+      rows.filter((row) => row.mode === 'scheduled'),
+    );
+    await Promise.all(
+      near
+        .filter((row) => row.remoteWaiting)
+        .map(async (row) => {
+          if (!(await claimGetReady(this.db, scope, row.id))) return;
+          await this.notifications.notifyStage(toTicketView(row), 'get_ready');
+        }),
+    );
+  }
+
+  /**
+   * Repeats unanswered guardia calls and escalates them to staff. All state is in
+   * the tickets, so a restarted API picks up where the previous one stopped.
+   */
+  async sweepGuardiaCalls(now = new Date()): Promise<{ repeated: number; escalated: number }> {
+    const sweep = this.advanceGuardiaCalls(now);
+    const settled = sweep.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.pending.add(settled);
+    try {
+      return await sweep;
+    } finally {
+      this.pending.delete(settled);
+    }
+  }
+
+  private async advanceGuardiaCalls(now: Date) {
+    const policy: CallPolicy = {
+      repeatSeconds: this.config.GUARDIA_REPEAT_SECONDS,
+      maxRepeats: this.config.GUARDIA_MAX_REPEATS,
+    };
+    const dueBefore = new Date(now.getTime() - policy.repeatSeconds * 1000);
+    const rows = await listUnansweredGuardiaCalls(this.db, dueBefore);
+    const steps = await Promise.all(
+      rows.map((row) =>
+        // One failing ticket must not hold back the other patients.
+        this.advanceGuardiaCall(row, now, policy).catch((error: unknown) => {
+          logger.error('guardia_call_step_failed', {
+            ticketId: row.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+          return 'wait' as const;
+        }),
+      ),
+    );
+    return {
+      repeated: steps.filter((step) => step === 'repeat').length,
+      escalated: steps.filter((step) => step === 'escalate').length,
+    };
+  }
+
+  private async advanceGuardiaCall(row: TicketRowWithNames, now: Date, policy: CallPolicy) {
+    const step = nextCallStep(row, now, policy);
+    if (step.type === 'wait') return 'wait';
+    const repeatCount = step.type === 'repeat' ? step.repeatCount : null;
+    if (!(await claimCallStep(this.db, row, repeatCount, now))) return 'wait';
+
+    const fresh = await getTicketRow(this.db, this.scope(row.tenantId, row.efectorId), row.id);
+    if (!fresh) return 'wait';
+    const view = toTicketView(fresh);
+    const system: Actor = { id: 'system', role: 'system' };
+    this.publishQueue(view);
+
+    if (step.type === 'escalate') {
+      // No service filter: whoever is on duty may be looking at another queue.
+      this.hub.publish(view.tenantId, view.efectorId, 'ticket.escalated', {
+        ticketId: view.id,
+        code: view.code,
+        serviceId: view.serviceId,
+        serviceName: row.serviceName,
+      });
+      await this.audit(view, 'call_escalated', system, 'called', 'called', {
+        repeats: row.repeatCount,
+      });
+      return 'escalate';
+    }
+
+    await this.audit(view, 'call_repeated', system, 'called', 'called', { repeatCount });
+    // Staff may have started attention since the claim.
+    if (view.status === 'called') {
+      await this.notifications.notifyStage(view, 'repeat', { destination: fresh.callDestination });
+    }
+    return 'repeat';
+  }
+
+  /** Resolves once background notifications are done; used on shutdown. */
+  async drain(): Promise<void> {
+    await Promise.all(this.pending);
   }
 
   private async audit(
@@ -174,6 +339,7 @@ export class QueueService {
           graceMinutes: Math.round(service.defaultGraceSeconds / 60),
         });
       }
+      this.queueGetReady(tenantId, input.efectorId, input.serviceId);
       return view;
     }
 
@@ -231,6 +397,7 @@ export class QueueService {
         graceMinutes: Math.round(service.defaultGraceSeconds / 60),
       });
     }
+    this.queueGetReady(tenantId, input.efectorId, input.serviceId);
     return view;
   }
 
@@ -306,15 +473,18 @@ export class QueueService {
     if (!result.ok) throw conflict(result.code, result.message);
 
     const now = new Date();
-    const updated = await updateTicket(this.db, this.scope(tenantId, input.efectorId), next.id, {
-      status: 'called',
-      calledAt: now,
-      attentionStartedAt: null,
-      closedAt: null,
-      callCount: next.callCount + 1,
-      resourceId: resource?.id ?? next.resourceId,
-      graceUntil: new Date(now.getTime() + service.defaultGraceSeconds * 1000),
-    });
+    const updated = await updateTicket(
+      this.db,
+      this.scope(tenantId, input.efectorId),
+      next.id,
+      callPatch(
+        next,
+        now,
+        service.defaultGraceSeconds,
+        resource?.id ?? null,
+        input.destinationLabel,
+      ),
+    );
     if (!updated) throw notFound('ticket');
 
     const fresh = await getTicketRow(this.db, this.scope(tenantId, input.efectorId), next.id);
@@ -326,7 +496,8 @@ export class QueueService {
       destination,
     });
     this.publishQueue(view);
-    await this.notifications.notifyStage(view, view.callCount > 1 ? 'repeat' : 'turn', {
+    this.queueGetReady(tenantId, input.efectorId, input.serviceId);
+    await this.notifications.notifyStage(view, 'turn', {
       destination,
       graceMinutes: Math.round(service.defaultGraceSeconds / 60),
     });
@@ -355,16 +526,19 @@ export class QueueService {
     const now = new Date();
     const patch: Partial<TicketRow> = { status: result.status };
     let notificationStage: 'turn' | 'repeat' | 'absence' | null = null;
-    const destination = input.destinationLabel ?? resource?.name ?? null;
 
     if (input.action === 'call') {
-      patch.calledAt = now;
-      patch.attentionStartedAt = null;
-      patch.closedAt = null;
-      patch.callCount = row.callCount + 1;
-      patch.graceUntil = new Date(now.getTime() + service.defaultGraceSeconds * 1000);
-      if (resource) patch.resourceId = resource.id;
-      notificationStage = row.callCount > 0 ? 'repeat' : 'turn';
+      Object.assign(
+        patch,
+        callPatch(
+          row,
+          now,
+          service.defaultGraceSeconds,
+          resource?.id ?? null,
+          input.destinationLabel,
+        ),
+      );
+      notificationStage = row.status === 'called' ? 'repeat' : 'turn';
     } else if (input.action === 'start') {
       patch.attentionStartedAt = now;
     } else if (input.action === 'attend') {
@@ -378,6 +552,7 @@ export class QueueService {
         patch.status = 'waiting';
         patch.priority = null;
         patch.graceUntil = null;
+        Object.assign(patch, CLEARED_CALL);
       }
     } else if (input.action === 'reschedule') {
       patch.checkedInAt = null;
@@ -387,6 +562,8 @@ export class QueueService {
       patch.graceUntil = null;
       patch.scheduledAt = null;
       patch.resourceId = null;
+      patch.getReadyAt = null;
+      Object.assign(patch, CLEARED_CALL);
     }
 
     const updated = await updateTicket(
@@ -418,9 +595,10 @@ export class QueueService {
     }
 
     this.publishQueue(view);
+    if (input.action === 'call') this.queueGetReady(tenantId, input.efectorId, row.serviceId);
     if (notificationStage) {
       await this.notifications.notifyStage(view, notificationStage, {
-        destination,
+        destination: fresh.callDestination,
         graceMinutes: Math.round(service.defaultGraceSeconds / 60),
       });
     }
@@ -541,6 +719,9 @@ export class QueueService {
         alias: tickets.patientAlias,
         status: tickets.status,
         calledAt: tickets.calledAt,
+        lastCallAt: tickets.lastCallAt,
+        callCount: tickets.callCount,
+        callDestination: tickets.callDestination,
         resourceId: tickets.resourceId,
       })
       .from(tickets)
@@ -561,14 +742,19 @@ export class QueueService {
       : [];
     const resourceNames = new Map(resourceRows.map((row) => [row.id, row.name]));
 
+    const announcedAt = (row: (typeof rows)[number]) =>
+      (row.lastCallAt ?? row.calledAt)?.getTime() ?? 0;
     const called = rows
       .filter((row) => row.status === 'called')
-      .sort((a, b) => (b.calledAt?.getTime() ?? 0) - (a.calledAt?.getTime() ?? 0))
+      .sort((a, b) => announcedAt(b) - announcedAt(a))
       .slice(0, 5)
       .map((row) => ({
         code: row.code,
         displayName: row.alias ?? row.code,
-        destination: row.resourceId ? (resourceNames.get(row.resourceId) ?? null) : null,
+        destination:
+          row.callDestination ??
+          (row.resourceId ? (resourceNames.get(row.resourceId) ?? null) : null),
+        callCount: row.callCount,
       }));
 
     return {
@@ -690,7 +876,11 @@ export class QueueService {
         externalForReconcile,
         tier,
       );
-      await updateTicket(this.db, this.scope(tenantId, efectorId), row.id, reconciled.ticket);
+      await updateTicket(this.db, this.scope(tenantId, efectorId), row.id, {
+        ...reconciled.ticket,
+        // HSI moved the ticket: a local call must not repeat if it is called again.
+        ...(reconciled.ticket.status === row.status ? {} : CLEARED_CALL),
+      });
       if (reconciled.discrepancies.length > 0) {
         await insertEvent(this.db, {
           tenantId,

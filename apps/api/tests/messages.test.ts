@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildMessage, stagedPlan } from '../src/core/messages.js';
+import { buildMessage } from '../src/core/messages.js';
 
 describe('patient messages', () => {
-  it('orders the scheduled notification stages', () => {
-    expect(stagedPlan('scheduled')).toEqual(['estimate', 'get_ready', 'turn']);
-    expect(stagedPlan('guardia')).toEqual(['estimate', 'turn']);
-  });
-
   it('includes the destination in the turn call', () => {
     const message = buildMessage({
       stage: 'turn',
@@ -36,6 +31,19 @@ describe('patient messages', () => {
     expect(estimate).toMatch(/quedate cerca/i);
     expect(estimate).not.toMatch(/casa|domicilio|volvé/i);
     expect(estimate).toContain('naranja');
+  });
+
+  it('repeats a guardia call with its destination and never suggests leaving', () => {
+    const message = buildMessage({
+      stage: 'repeat',
+      mode: 'guardia',
+      code: 'G-AB12',
+      serviceName: 'Guardia',
+      destination: 'Box 2',
+    });
+    expect(message).toMatch(/repetimos el llamado/i);
+    expect(message).toContain('Box 2');
+    expect(message).not.toMatch(/casa|domicilio|volvé/i);
   });
 
   it('offers a new turn after a scheduled absence', () => {

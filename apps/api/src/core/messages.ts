@@ -34,48 +34,72 @@ function etaText(eta?: EtaRange | null): string {
 }
 
 /**
- * Patient-facing copy. Guardia messages always tell the patient to stay nearby;
- * they never suggest going home.
+ * Patient-facing copy, also registered in WhatsApp Manager as approved templates
+ * (docs/whatsapp-plantillas.md). Changing a text here means getting it approved
+ * again. Guardia messages always tell the patient to stay nearby; they never
+ * suggest going home.
  */
-export function buildMessage(context: MessageContext): string {
+export const MESSAGE_TEMPLATES: Record<QueueMode, Record<NotificationStage, string>> = {
+  scheduled: {
+    estimate:
+      'Turno {{1}}: atención estimada {{2}} en {{3}}. Te avisamos cuando falte poco. Te guardamos el turno durante {{4}} desde el llamado.',
+    get_ready: 'Turno {{1}}: faltan pocos pacientes. Acercate a {{2}} y esperá el llamado.',
+    turn: 'Turno {{1}}: es tu turno en {{2}}. Acercate ahora.',
+    repeat:
+      'Turno {{1}}: es tu turno en {{2}}. Repetimos el llamado: si no lo escuchaste, acercate al mostrador.',
+    absence: 'Turno {{1}}: no te pudimos ubicar. Podés reprogramar tu turno desde el mismo enlace.',
+  },
+  guardia: {
+    estimate:
+      'Ticket {{1}}: prioridad {{2}}. Espera estimada {{3}}. Quedate cerca de la guardia; te avisamos cuando te llamen.',
+    get_ready: 'Ticket {{1}}: falta poco para tu atención. Acercate a {{2}} y esperá el llamado.',
+    turn: 'Ticket {{1}}: es tu turno en {{2}}. Acercate ahora.',
+    repeat:
+      'Ticket {{1}}: es tu turno en {{2}}. Repetimos el llamado: si no lo escuchaste, acercate al mostrador.',
+    absence:
+      'Ticket {{1}}: no te pudimos ubicar. Acercate a enfermería para que te reevalúen; seguís en la guardia.',
+  },
+};
+
+function templateParameters(context: MessageContext): string[] {
   const { stage, mode, code, serviceName, destination, eta, priority, graceMinutes } = context;
-
-  if (stage === 'absence') {
-    if (mode === 'guardia') {
-      return `Ticket ${code}: no te pudimos ubicar. Acercate a enfermería para que te reevalúen; seguís en la guardia.`;
-    }
-    return `Turno ${code}: no te pudimos ubicar. Podés reprogramar tu turno desde el mismo enlace.`;
+  switch (stage) {
+    case 'absence':
+      return [code];
+    case 'turn':
+    case 'repeat':
+      return [code, destination || 'el mostrador'];
+    case 'get_ready':
+      return [code, serviceName];
+    case 'estimate':
+      return mode === 'guardia'
+        ? [code, priority ? PRIORITY_LABELS[priority] : 'a definir', etaText(eta)]
+        : [
+            code,
+            etaText(eta),
+            serviceName,
+            graceMinutes ? `${graceMinutes} minutos` : 'unos minutos',
+          ];
   }
-
-  if (stage === 'turn' || stage === 'repeat') {
-    const where = destination ? ` en ${destination}` : '';
-    const repeat =
-      stage === 'repeat'
-        ? ' Repetimos el llamado: si no lo escuchaste, acercate al mostrador.'
-        : '';
-    return `Turno ${code}: es tu turno${where}.${repeat}`;
-  }
-
-  if (stage === 'get_ready') {
-    if (mode === 'guardia') {
-      return `Ticket ${code}: falta poco para tu atención. Acercate a ${serviceName}.`;
-    }
-    return `Turno ${code}: faltan pocos pacientes. Acercate a ${serviceName}.`;
-  }
-
-  // estimate
-  if (mode === 'guardia') {
-    const label = priority ? PRIORITY_LABELS[priority] : 'a definir';
-    return `Ticket ${code}: prioridad ${label}. Espera estimada ${etaText(eta)}. Quedate cerca de la guardia; te avisamos cuando te llamen.`;
-  }
-
-  const grace = graceMinutes
-    ? ` Si llegás dentro de los ${graceMinutes} minutos del llamado, conservás tu turno.`
-    : '';
-  return `Turno ${code}: atención estimada ${etaText(eta)} en ${serviceName}. Te avisamos cuando falte poco.${grace}`;
 }
 
-/** Notifications a scheduled turn goes through, in order. */
-export function stagedPlan(mode: QueueMode): NotificationStage[] {
-  return mode === 'guardia' ? ['estimate', 'turn'] : ['estimate', 'get_ready', 'turn'];
+export interface MessageTemplate {
+  /** Unprefixed name, e.g. `scheduled_get_ready`. */
+  name: string;
+  parameters: string[];
+}
+
+export function buildTemplate(context: MessageContext): MessageTemplate {
+  return {
+    name: `${context.mode}_${context.stage}`,
+    parameters: templateParameters(context),
+  };
+}
+
+export function buildMessage(context: MessageContext): string {
+  const parameters = templateParameters(context);
+  return MESSAGE_TEMPLATES[context.mode][context.stage].replace(
+    /\{\{(\d+)\}\}/g,
+    (_, position: string) => parameters[Number(position) - 1] ?? '',
+  );
 }

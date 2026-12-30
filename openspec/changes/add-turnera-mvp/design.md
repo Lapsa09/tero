@@ -79,13 +79,13 @@ Despliegue dedicado al municipio. El esquema incluye `tenant_id` desde el inicio
 
 **Alternativa descartada:** SaaS multi-municipio desde el día uno. Agrega complejidad de aislamiento, seguridad y operación sin demanda validada.
 
-### D7. Canal paciente: PWA + WhatsApp + SMS; pantalla como accesibilidad
+### D7. Canal paciente: PWA + WhatsApp; pantalla como accesibilidad
 
-Cadena de notificación: **PWA** (estado y "voy en camino", sin instalar) → **SMS** (universal, costo por mensaje) → **pantalla + llamado verbal** (sin celular). **WhatsApp** se suma cuando la plantilla de la Business API esté aprobada: es el canal masivo en Argentina, pero la aprobación y el costo por conversación pueden bloquear el piloto. La abstracción de canal permite enchufarlo sin tocar el core.
+Cadena de notificación: **PWA** (estado y "voy en camino", sin instalar) → **WhatsApp** (canal masivo en Argentina) → **pantalla + llamado verbal** (sin celular, o si WhatsApp falla). WhatsApp usa la Cloud API de Meta con plantillas aprobadas (`docs/whatsapp-plantillas.md`); hasta que estén aprobadas, el piloto funciona con PWA y pantalla.
 
-**Alternativas descartadas:** app nativa (barrera de instalación) y solo pantalla (no resuelve esperar afuera).
+**Alternativas descartadas:** SMS (segundo proveedor y costo por mensaje para un público que ya usa WhatsApp), app nativa (barrera de instalación) y solo pantalla (no resuelve esperar afuera).
 
-**Consecuencias:** WhatsApp Business API requiere plantillas aprobadas y costo por conversación; SMS cuesta por mensaje. El piloto debe medir costo por notificación y definir quién lo paga.
+**Consecuencias:** cambiar un texto exige volver a aprobar la plantilla, y Meta cobra por mensaje. El piloto debe medir costo por notificación y definir quién lo paga. Meta recibe el teléfono y el texto del aviso. Sin webhooks, "enviado" significa que Meta aceptó el mensaje, no que llegó.
 
 ### D8. Privacidad por minimización
 
@@ -118,7 +118,8 @@ Una instancia cloud para el municipio; la consola y la pantalla toleran cortes c
 
 ### D12. Stack: TypeScript end-to-end + PostgreSQL
 
-- **Backend:** Node 22 + TypeScript + Express + Zod, PostgreSQL 16, **pg-boss** para jobs (notificaciones y polling) sobre la misma base, **SSE** para empujar cambios a consola y pantalla. Sin Redis en el MVP.
+- **Backend:** Node 22 + TypeScript + Express + Zod, PostgreSQL 16, **SSE** para empujar cambios a consola y pantalla. Sin Redis en el MVP.
+- **Jobs:** timers en proceso en el MVP (purga de retención en la API, polling en el conector); las notificaciones salen del proceso de la API, sin cola ni reintentos: el llamado dentro del request con timeout, el "preparate" en segundo plano. La repetición y el escalamiento de guardia usan otro timer (cada 10 s) con el estado guardado en `tickets`: sobreviven a un reinicio sin sumar una dependencia, y cada paso se reserva con un `UPDATE` condicional para no enviarlo dos veces. **pg-boss**, sobre la misma base, queda para cuando hagan falta reintentos de envío.
 - **Frontend:** React + Vite. Consola y PWA del paciente comparten stack; `vite-plugin-pwa` para el service worker. Pantalla pública como página web que consume SSE.
 - **Conector HSI:** servicio TypeScript separado (mismo repo, workspace) que hace polling REST y publica al core vía la ACL.
 - **Hosting:** una VM Linux (proveedor municipal/argentino) con Docker Compose: app, Postgres y Caddy (TLS). Backups diarios. Sin Kubernetes en el MVP.
@@ -160,7 +161,7 @@ Paciente      Consola        Core            HSI           Canal
 ## Risks / Trade-offs
 
 - **Fricción del personal** → llamar con una sola acción, QR/teclado, capacitación de minutos; si no se usa, el producto muere. Mitigación: piloto con acompañamiento y métrica de uso.
-- **Costo de WhatsApp/SMS** → medir costo por notificación en el piloto; fallback a pantalla; definir presupuesto con el municipio.
+- **Costo de WhatsApp** → medir costo por notificación en el piloto; fallback a pantalla; definir presupuesto con el municipio.
 - **Carga y límites de la API de HSI** → intervalo configurable, backoff, caché; evaluar réplica si hay techo.
 - **Drift de esquema de HSI** → ACL + contract tests + versión pinneada; monitoreo de errores de mapeo.
 - **Divergencia consola vs HSI (Tier 1)** → dueño por campo y reconciliación explícita; registrar discrepancias.
@@ -182,6 +183,6 @@ Paciente      Consola        Core            HSI           Canal
 
 - **Efector y servicio piloto** concretos (no cambia el build; sí el despliegue).
 - **Hardware**: quién provee pantallas/tablets; el piloto asume dispositivos existentes.
-- **Proveedor de SMS** y costo por mensaje; el piloto define presupuesto.
+- **Cuenta de WhatsApp Business** y costo por mensaje; el piloto define presupuesto.
 - **Acuerdo de tratamiento de datos** con el efector/provincia y retención (prerrequisito de go-live).
 - **Versión de HSI en PBA** vs el fork público: confirmar endpoints de turnos/guardia y si exponen estado vivo (spike temprano; no bloquea Tier 0).

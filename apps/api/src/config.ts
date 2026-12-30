@@ -26,10 +26,15 @@ const envSchema = z.object({
   STAFF_TOKEN_TTL_SECONDS: z.coerce.number().int().min(300).max(86_400).default(43_200),
   NOTIFICATIONS_MODE: z.enum(['simulated', 'live']).default('simulated'),
   WHATSAPP_ENABLED: booleanFromString.default(false),
-  SMS_PROVIDER: z.enum(['log', 'http']).default('log'),
-  SMS_HTTP_URL: z.string().url().optional(),
-  SMS_HTTP_TOKEN: z.string().optional(),
+  WHATSAPP_API_URL: z.string().url().default('https://graph.facebook.com/v26.0'),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional(),
+  WHATSAPP_TEMPLATE_PREFIX: z.string().default('turnera_'),
+  WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('es_AR'),
+  WHATSAPP_TIMEOUT_MS: z.coerce.number().int().min(500).max(30_000).default(5_000),
   JOBS_ENABLED: booleanFromString.default(true),
+  GUARDIA_REPEAT_SECONDS: z.coerce.number().int().min(15).max(3600).default(90),
+  GUARDIA_MAX_REPEATS: z.coerce.number().int().min(0).max(10).default(2),
   CONNECTOR_ENABLED: booleanFromString.default(true),
   DATA_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(180),
 });
@@ -55,6 +60,14 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
     if (parsed.data.AUTH_SECRET.startsWith('dev-only')) {
       throw new ConfigError(
         '  - AUTH_SECRET: production requires an explicit AUTH_SECRET of at least 32 characters',
+      );
+    }
+  }
+  const { NOTIFICATIONS_MODE, WHATSAPP_ENABLED } = parsed.data;
+  if (NOTIFICATIONS_MODE === 'live' && WHATSAPP_ENABLED) {
+    if (!parsed.data.WHATSAPP_PHONE_NUMBER_ID || !parsed.data.WHATSAPP_ACCESS_TOKEN) {
+      throw new ConfigError(
+        '  - WHATSAPP_ENABLED: live mode requires WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN',
       );
     }
   }

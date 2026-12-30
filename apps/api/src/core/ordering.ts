@@ -57,6 +57,13 @@ export function callOrder<T extends OrderableTicket>(mode: QueueMode, tickets: T
     .sort((a, b) => compareTickets(mode, a, b));
 }
 
+/** Patients this close to the front are told to come back to the waiting room. */
+export const GET_READY_POSITIONS = 3;
+
+export function nearFront<T extends OrderableTicket>(mode: QueueMode, tickets: T[]): T[] {
+  return callOrder(mode, tickets).slice(0, GET_READY_POSITIONS);
+}
+
 export function nextCallable<T extends OrderableTicket>(mode: QueueMode, tickets: T[]): T | null {
   return callOrder(mode, tickets)[0] ?? null;
 }

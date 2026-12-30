@@ -1,4 +1,17 @@
-import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type {
   EtaRange,
   NotificationChannel,
@@ -52,6 +65,10 @@ export interface TicketRowWithNames {
   remoteWaiting: boolean;
   onMyWayAt: Date | null;
   graceUntil: Date | null;
+  callCycleAt: Date | null;
+  repeatCount: number;
+  escalatedAt: Date | null;
+  callDestination: string | null;
   externalId: string | null;
   createdAt: Date;
   updatedAt: Date;
@@ -86,6 +103,10 @@ const selection = {
   remoteWaiting: tickets.remoteWaiting,
   onMyWayAt: tickets.onMyWayAt,
   graceUntil: tickets.graceUntil,
+  callCycleAt: tickets.callCycleAt,
+  repeatCount: tickets.repeatCount,
+  escalatedAt: tickets.escalatedAt,
+  callDestination: tickets.callDestination,
   externalId: tickets.externalId,
   createdAt: tickets.createdAt,
   updatedAt: tickets.updatedAt,
@@ -126,6 +147,7 @@ export function toTicketView(row: TicketRowWithNames, eta: EtaRange | null = nul
     remoteWaiting: row.remoteWaiting,
     onMyWayAt: row.onMyWayAt?.toISOString() ?? null,
     graceUntil: row.graceUntil?.toISOString() ?? null,
+    escalatedAt: row.escalatedAt?.toISOString() ?? null,
     eta,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -293,6 +315,85 @@ export async function updateTicket(
     )
     .returning();
   return row ?? null;
+}
+
+/**
+ * Atomically reserves the one get-ready warning of a waiting ticket. Returns
+ * false when it was already sent or the ticket left the queue in the meantime.
+ */
+export async function claimGetReady(
+  db: Database,
+  scope: QueueScope,
+  ticketId: string,
+): Promise<boolean> {
+  const claimed = await db
+    .update(tickets)
+    .set({ getReadyAt: new Date() })
+    .where(
+      and(
+        eq(tickets.tenantId, scope.tenantId),
+        eq(tickets.efectorId, scope.efectorId),
+        eq(tickets.id, ticketId),
+        eq(tickets.status, 'waiting'),
+        isNull(tickets.getReadyAt),
+      ),
+    )
+    .returning({ id: tickets.id });
+  return claimed.length > 0;
+}
+
+/**
+ * Guardia calls made before `calledBefore` that are neither answered nor
+ * escalated. Spans every tenant: only the scheduler uses it, and each row is
+ * then handled within its own scope.
+ */
+export async function listUnansweredGuardiaCalls(
+  db: Database,
+  calledBefore: Date,
+): Promise<TicketRowWithNames[]> {
+  return baseQuery(db).where(
+    and(
+      eq(tickets.status, 'called'),
+      eq(tickets.mode, 'guardia'),
+      isNull(tickets.escalatedAt),
+      lte(tickets.callCycleAt, calledBefore),
+    ),
+  );
+}
+
+/**
+ * Atomically takes the next step of an unanswered call: a repeat, or the
+ * escalation when `repeatCount` is null. Returns false when another sweep took
+ * it, or staff acted on the ticket in the meantime.
+ */
+export async function claimCallStep(
+  db: Database,
+  row: TicketRowWithNames,
+  repeatCount: number | null,
+  now: Date,
+): Promise<boolean> {
+  if (!row.callCycleAt) return false;
+  const claimed = await db
+    .update(tickets)
+    .set({
+      updatedAt: now,
+      ...(repeatCount === null
+        ? { escalatedAt: now }
+        : { repeatCount, lastCallAt: now, callCount: sql`${tickets.callCount} + 1` }),
+    })
+    .where(
+      and(
+        eq(tickets.tenantId, row.tenantId),
+        eq(tickets.efectorId, row.efectorId),
+        eq(tickets.id, row.id),
+        eq(tickets.status, 'called'),
+        eq(tickets.callCycleAt, row.callCycleAt),
+        eq(tickets.repeatCount, row.repeatCount),
+        isNull(tickets.escalatedAt),
+      ),
+    )
+    .returning({ id: tickets.id });
+  return claimed.length > 0;
 }
 
 export async function insertEvent(

@@ -25,6 +25,7 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 export const CONNECTOR_TIERS = [0, 1, 2] as const;
 export type ConnectorTier = (typeof CONNECTOR_TIERS)[number];
 
+/** 'sms' is kept for stored tickets and old clients; the API sends it over WhatsApp. */
 export const NOTIFICATION_CHANNELS = ['web', 'sms', 'whatsapp', 'screen'] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
@@ -70,6 +71,8 @@ export interface TicketView {
   remoteWaiting: boolean;
   onMyWayAt: string | null;
   graceUntil: string | null;
+  /** Set when a guardia call went unanswered and staff must look for the patient. */
+  escalatedAt: string | null;
   eta: EtaRange | null;
   createdAt: string;
   updatedAt: string;

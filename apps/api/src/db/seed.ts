@@ -128,7 +128,7 @@ async function main(): Promise<void> {
             checkedInAt: now,
             remoteWaiting: true,
             contactPhone: '+5491100000001',
-            contactChannel: 'sms',
+            contactChannel: 'whatsapp',
           },
           {
             tenantId: tenantRow.id,

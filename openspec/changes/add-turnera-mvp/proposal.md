@@ -6,7 +6,7 @@ Las salas de espera de los efectores públicos se saturan porque el paciente no 
 
 - Nuevo **overlay de colas por efector**, con dos modos: turnos programados (ETA predictiva con ventana) y guardia (prioridad por triage, no FIFO).
 - **Consola de 1 tap** para el personal (check-in, llamado, atendido/ausente, triage), que actúa como sensor universal cuando HSI no expone el estado vivo.
-- **Canal paciente sin instalación**: check-in por QR, PWA y WhatsApp/SMS; pantalla en sala y llamado tradicional como fallback accesible para quien no tiene celular.
+- **Canal paciente sin instalación**: check-in por QR, PWA y WhatsApp; pantalla en sala y llamado tradicional como fallback accesible para quien no tiene celular.
 - **Conector HSI read-only opcional por efector**, con tiers de integración (0: sin HSI; 1: solo roster de turnos; 2: cola completa) y polling, sin escritura.
 - **Métricas de gestión** para el municipio: espera en sala, porcentaje que esperó afuera, ausentismo.
 - **Despliegue single-tenant** para el municipio, con esquema preparado para múltiples tenants sin construir un SaaS en el MVP.
@@ -18,7 +18,7 @@ Sin cambios disruptivos: el proyecto parte de cero, no hay código ni contratos 
 ### New Capabilities
 - `queue-overlay`: modelo multi-efector, modos turnos/guardia, estados del ticket, ETA, políticas de gracia y re-triage, y métricas de gestión.
 - `staff-console`: consola de 1 tap para recepción, enfermería y médico; check-in, llamado, atendido/ausente y asignación de triage.
-- `patient-channel`: check-in por QR, PWA/WhatsApp/SMS, pipeline de notificaciones, contacto de acompañante y accesibilidad (pantalla + llamado tradicional).
+- `patient-channel`: check-in por QR, PWA/WhatsApp, pipeline de notificaciones, contacto de acompañante y accesibilidad (pantalla + llamado tradicional).
 - `hsi-connector`: contrato de lectura read-only de HSI, tiers de integración, polling, capa anti-corruption y activación opcional por efector.
 
 ### Modified Capabilities

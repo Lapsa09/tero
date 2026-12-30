@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { services } from '../src/db/schema.js';
 import { NotificationService } from '../src/services/notifications.js';
 import { RealtimeHub } from '../src/realtime/hub.js';
 import {
@@ -37,7 +39,7 @@ describe.skipIf(!dbAvailable)('patient channel and public screen', () => {
         patientName: 'Paciente Remoto',
         patientAlias: 'Ana',
         contactPhone: '+5491100000009',
-        contactChannel: 'sms',
+        contactChannel: 'whatsapp',
       },
     });
     expect(created.status).toBe(201);
@@ -131,7 +133,7 @@ describe.skipIf(!dbAvailable)('patient channel and public screen', () => {
     expect(JSON.stringify(screen.body)).not.toContain('1100000009');
   });
 
-  it('records each attempt and falls back to the screen when SMS fails', async () => {
+  it('records each attempt and falls back to the screen when WhatsApp fails', async () => {
     const created = await api(server.baseUrl, '/tickets/check-in', {
       method: 'POST',
       token: reception,
@@ -140,45 +142,124 @@ describe.skipIf(!dbAvailable)('patient channel and public screen', () => {
         serviceId: fixture.scheduledServiceId,
         patientName: 'Paciente Fallback',
         contactPhone: '+5491100000010',
-        contactChannel: 'sms',
+        contactChannel: 'whatsapp',
       },
     });
     expect(created.status).toBe(201);
     const ticket = created.body.ticket;
 
-    const failingSms = {
-      channel: 'sms' as const,
+    const failingWhatsApp = {
+      channel: 'whatsapp' as const,
       send: async () => ({ status: 'failed' as const, error: 'gateway down' }),
     };
     const service = new NotificationService({
       db: server.db,
       hub: new RealtimeHub(),
       config: testConfig,
-      transports: { sms: failingSms },
+      transports: { whatsapp: failingWhatsApp },
     });
-    const whatsappEnabled = new NotificationService({
+    const liveWithoutWhatsApp = new NotificationService({
       db: server.db,
       hub: new RealtimeHub(),
-      config: { ...testConfig, WHATSAPP_ENABLED: true },
+      config: { ...testConfig, NOTIFICATIONS_MODE: 'live' },
       transports: {},
     });
 
-    const result = await service.notifyStage(ticket, 'turn', { channel: 'sms' });
+    const result = await service.notifyStage(ticket, 'turn', { channel: 'whatsapp' });
     expect(result).toEqual({ channel: 'screen', status: 'sent' });
 
     const turnAttempts = (await service.listForTicket(ticket.tenantId, ticket.id)).filter(
       (row) => row.stage === 'turn',
     );
     expect(turnAttempts.map((row) => [row.channel, row.status])).toEqual([
-      ['sms', 'failed'],
+      ['whatsapp', 'failed'],
       ['screen', 'sent'],
     ]);
 
-    const whatsappPreference = { ...ticket, contactChannel: 'whatsapp' as const };
-    expect(service.chooseChannel(whatsappPreference)).toBe('sms');
-    expect(whatsappEnabled.chooseChannel(whatsappPreference)).toBe('whatsapp');
+    const legacySms = { ...ticket, contactChannel: 'sms' as const };
+    expect(service.chooseChannel(legacySms)).toBe('whatsapp');
+    expect(service.chooseChannel({ ...ticket, contactChannel: null })).toBe('whatsapp');
+    expect(liveWithoutWhatsApp.chooseChannel(ticket)).toBe('screen');
 
     const withCompanion = { ...ticket, companionPhone: '+5491100000020' };
-    expect(service.destinationFor(withCompanion, 'sms')).toBe('+5491100000020');
+    expect(service.destinationFor(withCompanion, 'whatsapp')).toBe('+5491100000020');
+  });
+
+  describe('get-ready warning', () => {
+    const checkIn = async (serviceId: string, minute: number, contact: object) => {
+      const result = await api(server.baseUrl, '/tickets/check-in', {
+        method: 'POST',
+        token: reception,
+        body: {
+          efectorId: fixture.efectorId,
+          serviceId,
+          patientName: `Paciente ${minute}`,
+          scheduledAt: new Date(Date.UTC(2026, 0, 1, 12, minute)).toISOString(),
+          ...contact,
+        },
+      });
+      expect(result.status).toBe(201);
+      return result.body.ticket.id as string;
+    };
+    const stages = async (id: string) => {
+      await server.queue.drain();
+      const rows = await server.notifications.listForTicket(fixture.tenantId, id);
+      return rows.map((row) => row.stage);
+    };
+    const callNext = (serviceId: string) =>
+      api(server.baseUrl, '/queues/call-next', {
+        method: 'POST',
+        token: reception,
+        body: { efectorId: fixture.efectorId, serviceId },
+      });
+    const addService = async (mode: 'scheduled' | 'guardia') => {
+      const [service] = await server.db
+        .insert(services)
+        .values({
+          tenantId: fixture.tenantId,
+          efectorId: fixture.efectorId,
+          name: `Servicio ${randomUUID()}`,
+          mode,
+        })
+        .returning();
+      return service!.id;
+    };
+
+    it('reaches each patient once, in order, as the queue advances', async () => {
+      const serviceId = await addService('scheduled');
+      const phone = { contactPhone: '+5491100000030' };
+      await checkIn(serviceId, 0, {});
+      const noContact = await checkIn(serviceId, 1, {});
+      const third = await checkIn(serviceId, 2, phone);
+      const fourth = await checkIn(serviceId, 3, phone);
+
+      expect(await stages(third)).toEqual(['estimate', 'get_ready']);
+      expect(await stages(fourth)).toEqual(['estimate']);
+
+      await callNext(serviceId);
+      expect(await stages(fourth)).toEqual(['estimate', 'get_ready']);
+
+      await callNext(serviceId);
+      await callNext(serviceId);
+      expect(await stages(third)).toEqual(['estimate', 'get_ready', 'turn']);
+      expect(await stages(fourth)).toEqual(['estimate', 'get_ready']);
+      expect(await stages(noContact)).not.toContain('get_ready');
+    });
+
+    it('sends a single warning when check-ins race', async () => {
+      const serviceId = await addService('scheduled');
+      const ids = await Promise.all(
+        [0, 1, 2].map((minute) => checkIn(serviceId, minute, { contactPhone: '+5491100000031' })),
+      );
+      for (const id of ids) {
+        expect((await stages(id)).filter((stage) => stage === 'get_ready')).toHaveLength(1);
+      }
+    });
+
+    it('does not apply to guardia', async () => {
+      const serviceId = await addService('guardia');
+      const id = await checkIn(serviceId, 0, { contactPhone: '+5491100000032', priority: 3 });
+      expect(await stages(id)).toEqual(['estimate']);
+    });
   });
 });

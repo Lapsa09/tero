@@ -27,7 +27,7 @@
 - [ ] Los roles coinciden con la matriz y con la función real.
 - [ ] Los administradores son el mínimo necesario.
 - [ ] El usuario HSI del conector es read-only y exclusivo de turnera.
-- [ ] Los secretos (`AUTH_SECRET`, clave HSI, token SMS) están fuera del repositorio.
+- [ ] Los secretos (`AUTH_SECRET`, clave HSI, token de WhatsApp) están fuera del repositorio.
 - [ ] El acceso a la base y al servidor está restringido por red/VPN.
 - [ ] `/internal/*` no está publicado a internet.
 - [ ] La consola y la API usan HTTPS en producción.

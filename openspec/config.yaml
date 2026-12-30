@@ -1,32 +1,45 @@
 schema: spec-driven
 
-# Project context (optional)
-# This is shown to AI when creating artifacts.
-# Add your tech stack, conventions, style guides, domain knowledge, etc.
-# Example:
-#   context: |
-#     Tech stack: TypeScript, React, Node.js
-#     We use conventional commits
-#     Domain: e-commerce platform
+context: |
+  Turnera is a patient-notification and queue-pacing overlay for public health centres
+  (efectores) in Argentina. It is not a clinical record system.
+  Stack: Node 22, strict TypeScript, pnpm workspaces; Express 5 + Zod + Drizzle +
+  PostgreSQL 16; React 19 + Vite frontends; SSE for live updates.
+  Layout: apps/{api,console,patient,screen,hsi-connector}, packages/shared (domain types,
+  Zod schemas, API client).
+  Invariants:
+  - HSI is read-only and optional per efector. Tier 0 never calls it, and HSI failures
+    must not stop the queue.
+  - Only apps/hsi-connector knows HSI field names. It discards clinical fields before
+    publishing and never logs payloads.
+  - All data is scoped by tenant_id: cross-tenant reads return 404, wrong-efector access 403.
+  - Mutating console actions are idempotent; offline replay is exactly-once.
+  - Absent guardia patients return to triage and are never told to go home; absent
+    scheduled patients are rescheduled.
+  - The public screen shows only ticket/code, alias and destination.
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always include a "Non-goals" section
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  proposal:
+    - Write in Spanish; keep capability names in English kebab-case.
+  specs:
+    - Write in English.
+    - When behaviour differs between scheduled appointments (turnos) and guardia, specify each mode separately.
+    - Add scenarios for any invariant in the project context that the change touches.
+  design:
+    - Write in Spanish.
+    - If a dependency changes the stack's shape, record it by updating decision D12 of add-turnera-mvp.
+  tasks:
+    - Write in Spanish and end each task with a concrete "Verify:" check.
+    - Keep external approvals, sign-offs and pilot work as separate tasks from implementation.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  apply:
+    guidance:
+      - Run pnpm build:shared before typechecking, testing or building the apps.
+      - Do not mock the database in apps/api/tests/api-*.test.ts. These tests skip themselves without PostgreSQL, so report skipped tests as unverified.
+      - Leave tasks that need external access, approval or sign-off unchecked until that has actually happened.
+      - Update AGENTS.md in the same change when the stack, commands, entrypoints, env requirements or task status change.
+  archive:
+    guidance:
+      - List any open external approval or clinical safety sign-off tasks and get explicit confirmation before archiving.
+      - Check that the current state and openspec paths in AGENTS.md are still correct after archiving.

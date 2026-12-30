@@ -123,6 +123,11 @@ export function QueueList({
                     {ticket.callCount > 0 ? <span>llamado ×{ticket.callCount}</span> : null}
                     {ticket.remoteWaiting ? <span className="tag">remoto</span> : null}
                   </div>
+                  {ticket.status === 'called' && ticket.escalatedAt ? (
+                    <p className="ticket-alert" role="alert">
+                      No responde (llamado {formatClock(ticket.calledAt)}). Buscá al paciente.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div className="ticket-actions">
