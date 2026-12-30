@@ -35,7 +35,7 @@ describe.skipIf(!dbAvailable)('data retention', () => {
         patientName: 'Paciente Viejo',
         patientDocument: '11222333',
         contactPhone: '+5491100000010',
-        contactChannel: 'sms',
+        contactChannel: 'whatsapp',
       },
     });
     ticketId = created.body.ticket.id;

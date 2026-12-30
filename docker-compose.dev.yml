@@ -46,7 +46,6 @@ services:
       CORS_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175,http://localhost:8080
       NOTIFICATIONS_MODE: simulated
       WHATSAPP_ENABLED: 'false'
-      SMS_PROVIDER: log
       # Shared secret for the connector's /internal calls.
       INTERNAL_TOKEN: dev-only-secret-change-me-0123456789abcdef
       API_BASE_URL: http://localhost:3000

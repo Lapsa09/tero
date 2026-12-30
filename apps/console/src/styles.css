@@ -542,6 +542,16 @@ kbd {
   color: var(--warn);
 }
 
+.ticket-alert {
+  margin: 0.4rem 0 0;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
 .status-chip.status-in_attention {
   background: var(--accent-soft);
   color: var(--accent-strong);

@@ -66,7 +66,13 @@ export interface ScreenView {
   serviceId: string;
   mode: 'scheduled' | 'guardia';
   waitingCount: number;
-  called: Array<{ code: string; displayName: string; destination: string | null }>;
+  called: Array<{
+    code: string;
+    displayName: string;
+    destination: string | null;
+    /** Grows with every repeat, so the screen can announce the call again. */
+    callCount: number;
+  }>;
 }
 
 export class TurneraApiError extends Error {
@@ -260,7 +266,7 @@ export function createTurneraClient(options: ClientOptions) {
           handlers.onEvent?.(event.type, event.data);
         }
       };
-      for (const name of ['ready', 'queue.updated', 'ticket.updated']) {
+      for (const name of ['ready', 'queue.updated', 'ticket.updated', 'ticket.escalated']) {
         source.addEventListener(name, onMessage as EventListener);
       }
       source.onerror = () => handlers.onError?.();

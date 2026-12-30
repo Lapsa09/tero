@@ -8,7 +8,8 @@ export interface Subscription {
   response: Response;
 }
 
-export type HubEvent = 'queue.updated' | 'ticket.updated' | 'screen.updated' | 'notification.sent';
+export type HubEvent =
+  'queue.updated' | 'ticket.updated' | 'ticket.escalated' | 'screen.updated' | 'notification.sent';
 
 /**
  * In-process SSE fan-out. One API instance is enough for the pilot; when the

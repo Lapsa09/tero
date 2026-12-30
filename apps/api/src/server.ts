@@ -5,6 +5,7 @@ import { RealtimeHub } from './realtime/hub.js';
 import { NotificationService } from './services/notifications.js';
 import { QueueService } from './services/queue-service.js';
 import { ConnectorService } from './services/connector-service.js';
+import { startGuardiaCallScheduler } from './services/guardia-call-scheduler.js';
 import { startRetentionScheduler } from './services/retention-scheduler.js';
 import { logger } from './logger.js';
 
@@ -36,15 +37,20 @@ async function main(): Promise<void> {
   const retention = config.JOBS_ENABLED
     ? startRetentionScheduler(db, config.DATA_RETENTION_DAYS)
     : null;
+  const guardiaCalls = config.JOBS_ENABLED ? startGuardiaCallScheduler(queue) : null;
 
   const shutdown = (signal: string): void => {
     logger.info('shutdown_started', { signal });
     retention?.stop();
+    guardiaCalls?.stop();
     server.close(() => {
-      void pool.end().then(() => {
-        logger.info('shutdown_complete');
-        process.exit(0);
-      });
+      void queue
+        .drain()
+        .then(() => pool.end())
+        .then(() => {
+          logger.info('shutdown_complete');
+          process.exit(0);
+        });
     });
     setTimeout(() => process.exit(1), 10_000).unref();
   };

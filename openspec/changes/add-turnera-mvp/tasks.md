@@ -31,7 +31,7 @@
 - [x] 4.1 Implementar link de ticket con token firmado y expiración. Verify: muestra solo ese ticket; token inválido o expirado devuelve 403.
 - [x] 4.2 Generar QR de turno/check-in. Verify: escanear el QR abre el estado del ticket.
 - [x] 4.3 Convertir la vista del paciente en PWA instalable con service worker y actualización en vivo. Verify: instala y refleja cambios sin recargar.
-- [x] 4.4 Implementar abstracción de canal con SMS, pantalla y WhatsApp detrás de flag. Verify: tests de canal y de fallback entre canales.
+- [x] 4.4 Implementar abstracción de canal con pantalla y WhatsApp detrás de flag. Verify: tests de canal y de fallback entre canales.
 - [x] 4.5 Implementar notificaciones escalonadas de turnos (estimado, preparate, turno). Verify: se envían en orden y el llamado incluye destino.
 - [x] 4.6 Implementar mensajería de guardia (prioridad, "quedate cerca", repetido + escalamiento). Verify: tests de copy y de repetición.
 - [x] 4.7 Capturar contacto de acompañante y rutear notificaciones. Verify: la notificación llega al número capturado.

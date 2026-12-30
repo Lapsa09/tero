@@ -33,7 +33,7 @@ la base PostgreSQL.
 | Administrador de turnera                | Alta                            | Configuración, conectores, retención           |
 | Proceso conector                        | Alta, token interno             | Feed de conectores y publicación de roster     |
 | HSI                                     | Externa, confiable para lectura | Fuente de agenda/cola                          |
-| Proveedor SMS/WhatsApp                  | Tercero                         | Teléfono y texto del aviso                     |
+| Meta (WhatsApp Cloud API)               | Tercero                         | Teléfono y texto del aviso                     |
 
 Límites: navegador ↔ API (HTTPS), API ↔ PostgreSQL, API ↔ conector (`/internal`),
 conector ↔ HSI (HTTPS), API ↔ proveedor de mensajería.
@@ -73,7 +73,7 @@ conector ↔ HSI (HTTPS), API ↔ proveedor de mensajería.
 
 1. **Check-in:** recepción → API → `tickets` + `queue_events` → SSE a consola.
 2. **Llamado:** consola → API → `tickets` + `queue_events` → pantalla y canal paciente.
-3. **Aviso:** API → `notifications` → transporte (simulado/SMS/WhatsApp/pantalla).
+3. **Aviso:** API → `notifications` → transporte (simulado/WhatsApp/pantalla).
 4. **Roster HSI:** conector → HSI (lectura) → ACL → `/internal/roster` → reconciliación.
 5. **Purga:** scheduler → anonimiza tickets y borra cuerpos → `retention_runs`.
 
@@ -89,8 +89,9 @@ conector ↔ HSI (HTTPS), API ↔ proveedor de mensajería.
 ## Riesgos residuales y preguntas para el referente de seguridad
 
 - ¿La anonimización a 180 días alcanza la política provincial?
-- ¿Se permite enviar SMS con código de turno a un acompañante?
-- ¿Qué proveedor de SMS/WhatsApp cumple residencia y confidencialidad?
+- ¿Se permite enviar WhatsApp con código de turno a un acompañante?
+- ¿WhatsApp (Meta) cumple residencia y confidencialidad?
+- El aviso de guardia incluye la prioridad de triage: ¿puede pasar por Meta?
 - ¿Quién responde ante un incidente y en qué plazo se notifica?
 - ¿Se exige 2FA para administradores desde el día uno?
 

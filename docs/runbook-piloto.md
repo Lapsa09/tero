@@ -28,6 +28,9 @@
 - **Llamar:** botón “Llamar al siguiente” o `Alt+L`. El orden de la lista es el orden de llamado.
 - **Paciente ausente en turnos:** “No vino” → queda `absent`; recepción puede reabrirlo (“Reabrir”).
 - **Paciente ausente en guardia:** “Ausente” → vuelve a triage. **Nunca** se le dice que se vaya.
+- **Guardia sin respuesta:** el llamado se repite solo a los 1:30 y 3:00; a los 4:30 la consola avisa
+  “No responde”. Buscar al paciente y usar “Re-llamar” o “Ausente”: el sistema nunca lo marca ausente
+  solo. Si la API está caída no hay repeticiones ni aviso: controlar los llamados a mano.
 - **Re-triage:** enfermería cambia la prioridad con los botones 1–5; el orden se recalcula.
 - **Paciente sin celular:** el aviso sale por pantalla y por llamado nominal en recepción.
 - **Paciente con acompañante:** el aviso va al teléfono del acompañante si está cargado.
@@ -48,7 +51,7 @@
 - Al volver HSI se reconcilia por campo y las discrepancias quedan auditadas.
 - Si el error persiste más de 30 minutos, avisar al referente técnico.
 
-### Proveedor de SMS/WhatsApp caído
+### WhatsApp caído
 
 - El sistema registra el intento fallido y cae a pantalla.
 - Recepción debe reforzar el llamado verbal mientras dure.

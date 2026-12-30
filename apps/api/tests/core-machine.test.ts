@@ -13,6 +13,14 @@ describe('ticket state machine', () => {
     });
   });
 
+  it('calls a called ticket again but not one already in attention', () => {
+    expect(transition({ mode: 'guardia', status: 'called', action: 'call' })).toEqual({
+      ok: true,
+      status: 'called',
+    });
+    expect(transition({ mode: 'guardia', status: 'in_attention', action: 'call' }).ok).toBe(false);
+  });
+
   it('walks called -> in attention -> attended', () => {
     expect(transition({ mode: 'scheduled', status: 'called', action: 'start' })).toEqual({
       ok: true,

@@ -1,4 +1,4 @@
-import { relations } from 'drizzle-orm';
+import { relations, sql } from 'drizzle-orm';
 import {
   boolean,
   index,
@@ -138,6 +138,12 @@ export const tickets = pgTable(
     remoteWaiting: boolean('remote_waiting').notNull().default(false),
     onMyWayAt: timestamp('on_my_way_at', { withTimezone: true, mode: 'date' }),
     graceUntil: timestamp('grace_until', { withTimezone: true, mode: 'date' }),
+    getReadyAt: timestamp('get_ready_at', { withTimezone: true, mode: 'date' }),
+    callCycleAt: timestamp('call_cycle_at', { withTimezone: true, mode: 'date' }),
+    lastCallAt: timestamp('last_call_at', { withTimezone: true, mode: 'date' }),
+    repeatCount: smallint('repeat_count').notNull().default(0),
+    escalatedAt: timestamp('escalated_at', { withTimezone: true, mode: 'date' }),
+    callDestination: text('call_destination'),
     externalId: text('external_id'),
     ...timestamps,
   },
@@ -146,6 +152,9 @@ export const tickets = pgTable(
     uniqueIndex('tickets_efector_external_uq').on(table.efectorId, table.externalId),
     index('tickets_queue_idx').on(table.tenantId, table.efectorId, table.serviceId, table.status),
     index('tickets_document_idx').on(table.tenantId, table.efectorId, table.patientDocument),
+    index('tickets_unanswered_calls_idx')
+      .on(table.callCycleAt)
+      .where(sql`status = 'called' AND mode = 'guardia' AND escalated_at IS NULL`),
   ],
 );
 

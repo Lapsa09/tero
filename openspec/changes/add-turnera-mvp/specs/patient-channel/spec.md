@@ -1,6 +1,6 @@
 ## Purpose
 
-Defines the install-free patient channel: QR and PWA access, staged notifications over WhatsApp, SMS, or web, companion contact, and accessibility fallbacks so no patient is excluded.
+Defines the install-free patient channel: QR and PWA access, staged notifications over WhatsApp or web, companion contact, and accessibility fallbacks so no patient is excluded.
 
 ## ADDED Requirements
 
@@ -46,7 +46,15 @@ In guardia mode, notifications SHALL include the triage priority status and an a
 
 #### Scenario: Repeated call
 - **WHEN** a guardia patient does not respond to the first call
-- **THEN** the system repeats the call and escalates to staff
+- **THEN** the system repeats the call at a configured interval and, if the last repeat goes unanswered, escalates to staff
+
+#### Scenario: Escalation leaves the decision to staff
+- **WHEN** an unanswered guardia call is escalated
+- **THEN** the console alerts staff, and the ticket stays called until a person acts on it
+
+#### Scenario: On-my-way does not cancel the escalation
+- **WHEN** a called guardia patient confirms they are on their way but does not arrive
+- **THEN** the system stops repeating the call but still escalates to staff
 
 ### Requirement: Companion contact
 Check-in SHALL allow capturing a contact number that may belong to a companion, and notifications SHALL be sent to that contact when provided.

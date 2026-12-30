@@ -27,8 +27,9 @@ export function transition(input: TransitionInput): TransitionResult {
 
   switch (action) {
     case 'call':
-      if (status === 'waiting') return { ok: true, status: 'called' };
-      return invalid(status, action, 'only waiting tickets can be called');
+      // Calling a called ticket again is the console's "Re-llamar".
+      if (status === 'waiting' || status === 'called') return { ok: true, status: 'called' };
+      return invalid(status, action, 'only waiting or called tickets can be called');
 
     case 'start':
       if (status === 'called') return { ok: true, status: 'in_attention' };
